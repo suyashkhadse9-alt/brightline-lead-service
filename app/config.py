@@ -28,6 +28,9 @@ class Settings:
     # SMS
     sms_mode: str = field(default_factory=lambda: os.getenv("SMS_MODE", "mock"))  # mock | twilio
     sms_from: str = "+15125550199"
+    # Night emergency alerts go to this number (Rosa, the dispatcher). See SPEC.md.
+    # Empty = no alert is sent and the lead is flagged for review instead.
+    alert_phone: str = field(default_factory=lambda: os.getenv("ALERT_PHONE", ""))
     sms_outbox_path: str = field(default_factory=lambda: os.getenv("SMS_OUTBOX", "data/sms_outbox.jsonl"))
 
     # Form provider

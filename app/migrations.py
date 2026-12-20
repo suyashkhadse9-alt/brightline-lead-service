@@ -32,6 +32,11 @@ def ensure_schema(conn: sqlite3.Connection) -> None:
     if "needs_review" not in columns:
         # 1 when a person should check this lead, e.g. urgency was raised after the fact.
         conn.execute("ALTER TABLE leads ADD COLUMN needs_review INTEGER NOT NULL DEFAULT 0")
+    if "alert_status" not in columns:
+        # Night emergency alert: NULL (none), sending, sent or failed. Also stops a second alert.
+        conn.execute("ALTER TABLE leads ADD COLUMN alert_status TEXT")
+    if "alert_sent_at" not in columns:
+        conn.execute("ALTER TABLE leads ADD COLUMN alert_sent_at TEXT")
     conn.execute(
         """CREATE TABLE IF NOT EXISTS lead_changes (
                id         INTEGER PRIMARY KEY AUTOINCREMENT,
