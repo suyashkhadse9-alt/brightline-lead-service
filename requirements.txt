@@ -2,3 +2,5 @@ fastapi>=0.110
 uvicorn>=0.29
 httpx>=0.27
 pytest>=8.0
+# Time zone data: Windows and the slim Docker image don't ship it, and zoneinfo needs it.
+tzdata>=2024.1

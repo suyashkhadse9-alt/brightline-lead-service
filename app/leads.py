@@ -1,10 +1,11 @@
 import hashlib
 import json
 import logging
+from datetime import datetime
 from typing import Optional, Tuple
 
 from app.db import get_conn
-from app.hours import is_business_hours
+from app.hours import from_db_timestamp, is_business_hours, next_opening_phrase
 from app.llm import Triage, classify_lead
 from app.sms import send_sms
 
@@ -12,15 +13,15 @@ logger = logging.getLogger(__name__)
 
 AFTER_HOURS_REPLY = (
     "Thanks {name}! Brightline Plumbing here. Our office is closed right now, "
-    "but we got your message and will call you first thing tomorrow morning."
+    "but we got your message and will call you first thing {when}."
 )
 DEFAULT_REPLY = "Thanks {name}! Brightline Plumbing here. We got your message and will reach out shortly."
 
 
-def build_reply(name: str, triage: Triage, after_hours: bool) -> str:
+def build_reply(name: str, triage: Triage, after_hours: bool, received_at: Optional[datetime] = None) -> str:
     first_name = (name or "there").split()[0]
     if after_hours:
-        return AFTER_HOURS_REPLY.format(name=first_name)
+        return AFTER_HOURS_REPLY.format(name=first_name, when=next_opening_phrase(received_at))
     return triage.reply or DEFAULT_REPLY.format(name=first_name)
 
 
@@ -73,14 +74,16 @@ def process_lead(lead_id: int) -> None:
     if lead is None or lead["urgency"] != "pending":
         return
     try:
+        # After-hours depends on when the customer wrote, in Austin time.
+        received_at = from_db_timestamp(lead["created_at"])
         triage = classify_lead(lead["message"])
-        after_hours = not is_business_hours()
+        after_hours = not is_business_hours(received_at)
         with get_conn() as conn:
             conn.execute(
                 "UPDATE leads SET urgency = ?, summary = ?, after_hours = ? WHERE id = ?",
                 (triage.urgency, triage.summary, int(after_hours), lead_id),
             )
-        send_sms(lead["phone"], build_reply(lead["name"], triage, after_hours))
+        send_sms(lead["phone"], build_reply(lead["name"], triage, after_hours, received_at))
     except Exception:
         # The lead is already saved, so nothing is lost; it stays visible on /leads.
         logger.exception("Processing lead %s failed", lead_id)
