@@ -54,9 +54,11 @@ async def form_webhook(request: Request, background: BackgroundTasks):
 
 
 @app.get("/leads")
-async def list_leads(limit: int = 50):
+async def list_leads(limit: int = 50, include_duplicates: bool = False):
+    # Rows marked as retries of another lead are hidden unless asked for.
+    where = "" if include_duplicates else "WHERE duplicate_of IS NULL"
     with get_conn() as conn:
         rows = conn.execute(
-            "SELECT * FROM leads ORDER BY id DESC LIMIT ?", (limit,)
+            f"SELECT * FROM leads {where} ORDER BY id DESC LIMIT ?", (limit,)
         ).fetchall()
     return [dict(r) for r in rows]

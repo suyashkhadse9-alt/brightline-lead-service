@@ -37,3 +37,6 @@ def init_db() -> None:
         os.makedirs(folder, exist_ok=True)
     with get_conn() as conn:
         conn.executescript(SCHEMA)
+        from app.migrations import ensure_schema
+
+        ensure_schema(conn)
