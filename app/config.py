@@ -21,8 +21,9 @@ class Settings:
     llm_api_key: str = field(default_factory=lambda: os.getenv("LLM_API_KEY", ""))
     anthropic_api_key: str = field(default_factory=lambda: os.getenv("ANTHROPIC_API_KEY", ""))
     mock_llm_latency: float = field(default_factory=lambda: _env_float("MOCK_LLM_LATENCY", 2.8))
-    # One SMS segment. Keeps prompts small and token cost predictable.
-    max_message_chars: int = 160
+    # How much of the customer's message the model sees. Was 160 (one SMS),
+    # which cut off "water coming through the ceiling" in longer messages.
+    max_llm_input_chars: int = 2000
 
     # SMS
     sms_mode: str = field(default_factory=lambda: os.getenv("SMS_MODE", "mock"))  # mock | twilio
