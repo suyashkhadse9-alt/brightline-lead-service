@@ -68,6 +68,7 @@ def test_long_message_from_sample_leads_is_emergency():
         "Pipe burst in the attic, water coming through the light fixture!",
         "There is water coming through the ceiling in the kitchen.",
         "Gas smell near the water heater.",
+        "Kind of a rotten egg smell by the furnace.",
         "Our basement floor drain backed up and it smells like sewage. Sewage is backing up into the tub.",
         "Se reventó una tubería en el garaje y hay agua por todas partes.",
         "The laundry room is flooded.",

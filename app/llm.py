@@ -55,7 +55,7 @@ _EMERGENCY_PATTERNS = [
     r"\bmain (sewer )?line\b[^.!?]{0,20}\b(back(ing|ed)? up|clogged)\b",
     r"\bsewage\b[^.!?]{0,40}\b(back(ing|ed)? up|coming up)\b",
     r"\bback(ing|ed)? up\b[^.!?]{0,40}\bsewage\b",
-    r"\b(smell(s|ing)? (of |like )?gas|gas (smell|leak))\b",
+    r"\b(smell(s|ing)? (of |like )?gas|gas (smell|leak)|rotten eggs?)\b",
     r"\bno water at all\b",
     r"\brevent[oó]\b",           # Spanish: burst
     r"\bagua por todas partes\b",  # Spanish: water everywhere
@@ -82,12 +82,12 @@ class Triage:
     reply: Optional[str]
 
 
-def classify_lead(message: str) -> Triage:
+def ask_model(message: str) -> Triage:
+    """The model's own answer, before the safety net. Never raises."""
     # Send the whole message. The old code cut it to 160 characters (one SMS),
     # so "water coming through the ceiling" late in a long message was never seen.
     text = (message or "").strip()[: settings.max_llm_input_chars]
     prompt = PROMPT.format(message=text)
-
     try:
         if settings.llm_mode == "openai_compat":
             raw = _call_openai_compat(prompt)
@@ -95,12 +95,16 @@ def classify_lead(message: str) -> Triage:
             raw = _call_anthropic(prompt)
         else:
             raw = _mock_llm(text)
-        triage = _parse(raw)
+        return _parse(raw)
     except Exception:  # timeouts, network errors, bad status codes
         logger.exception("LLM call failed, using fallback urgency")
-        triage = Triage(urgency=FALLBACK_URGENCY, summary=text[:80], reply=None)
+        return Triage(urgency=FALLBACK_URGENCY, summary=text[:80], reply=None)
 
-    match = emergency_signal(text)
+
+def classify_lead(message: str) -> Triage:
+    """Model answer plus the safety net: what the service stores."""
+    triage = ask_model(message)
+    match = emergency_signal(message)
     if match and triage.urgency != "emergency":
         logger.warning("Safety net raised %s -> emergency (matched %r)", triage.urgency, match)
         triage.urgency = "emergency"
