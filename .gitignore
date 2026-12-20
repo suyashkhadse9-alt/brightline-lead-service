@@ -6,3 +6,5 @@ data/*.db
 !data/prod_snapshot.db
 data/sms_outbox.jsonl
 .pytest_cache/
+venv/
+data/*.backup-*
