@@ -1,5 +1,7 @@
 import hashlib
+import json
 import logging
+from typing import Optional, Tuple
 
 from app.db import get_conn
 from app.hours import is_business_hours
@@ -22,44 +24,63 @@ def build_reply(name: str, triage: Triage, after_hours: bool) -> str:
     return triage.reply or DEFAULT_REPLY.format(name=first_name)
 
 
-def handle_submission(raw_body: bytes, payload: dict) -> dict:
-    event_key = hashlib.sha256(raw_body).hexdigest()
+def dedupe_key(payload: dict) -> str:
+    """Same key for every retry of one form submission.
 
-    with get_conn() as conn:
-        seen = conn.execute(
-            "SELECT 1 FROM processed_events WHERE event_key = ?", (event_key,)
-        ).fetchone()
-    if seen:
-        logger.info("Duplicate event %s ignored", event_key[:12])
-        return {"status": "duplicate"}
+    The old key hashed the raw body, but each retry has a new `delivered_at`,
+    so retries never matched and each one texted the customer again.
+    """
+    if payload.get("submission_id"):
+        return "sub:" + payload["submission_id"]
+    fields = payload.get("fields") or {}
+    return "fields:" + hashlib.sha256(json.dumps(fields, sort_keys=True).encode()).hexdigest()
 
-    fields = payload["fields"]
-    triage = classify_lead(fields["message"])
-    after_hours = not is_business_hours()
 
-    reply = build_reply(fields.get("name"), triage, after_hours)
-    send_sms(fields["phone"], reply)
+def receive_submission(payload: dict) -> Tuple[Optional[int], bool]:
+    """Save the lead straight away. Returns (lead_id, is_new).
 
+    The dedupe key and the lead are written in one transaction, and the key is
+    a primary key, so two retries arriving at once still create one lead.
+    """
+    fields = payload.get("fields") or {}
     with get_conn() as conn:
         cur = conn.execute(
+            "INSERT OR IGNORE INTO processed_events (event_key) VALUES (?)", (dedupe_key(payload),)
+        )
+        if cur.rowcount == 0:
+            return None, False
+        cur = conn.execute(
             """
-            INSERT INTO leads (submission_id, name, phone, email, address, message,
-                               urgency, summary, after_hours)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+            INSERT INTO leads (submission_id, name, phone, email, address, message, urgency)
+            VALUES (?, ?, ?, ?, ?, ?, 'pending')
             """,
             (
                 payload.get("submission_id"),
-                fields.get("name"),
-                fields["phone"],
-                fields.get("email"),
-                fields.get("address"),
-                fields["message"],
-                triage.urgency,
-                triage.summary,
-                int(after_hours),
+                (fields.get("name") or "").strip(),
+                (fields.get("phone") or "").strip(),
+                (fields.get("email") or "").strip(),  # email is optional on the form
+                (fields.get("address") or "").strip() or None,
+                (fields.get("message") or "").strip(),
             ),
         )
-        conn.execute("INSERT INTO processed_events (event_key) VALUES (?)", (event_key,))
-        lead_id = cur.lastrowid
+        return cur.lastrowid, True
 
-    return {"status": "ok", "lead_id": lead_id, "urgency": triage.urgency}
+
+def process_lead(lead_id: int) -> None:
+    """Classify the lead and text the customer, once. Runs after the webhook has answered."""
+    with get_conn() as conn:
+        lead = conn.execute("SELECT * FROM leads WHERE id = ?", (lead_id,)).fetchone()
+    if lead is None or lead["urgency"] != "pending":
+        return
+    try:
+        triage = classify_lead(lead["message"])
+        after_hours = not is_business_hours()
+        with get_conn() as conn:
+            conn.execute(
+                "UPDATE leads SET urgency = ?, summary = ?, after_hours = ? WHERE id = ?",
+                (triage.urgency, triage.summary, int(after_hours), lead_id),
+            )
+        send_sms(lead["phone"], build_reply(lead["name"], triage, after_hours))
+    except Exception:
+        # The lead is already saved, so nothing is lost; it stays visible on /leads.
+        logger.exception("Processing lead %s failed", lead_id)

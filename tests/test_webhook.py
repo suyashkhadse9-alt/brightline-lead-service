@@ -53,3 +53,24 @@ def test_bad_signature_rejected(client):
         headers={"X-Form-Signature": "not-a-real-signature"},
     )
     assert resp.status_code == 401
+
+
+def test_form_builder_retry_sends_one_text(client):
+    # A retry is the same submission with a new delivered_at, so the body differs.
+    first = _payload()
+    retry = dict(first, delivered_at="2026-11-17T15:00:03+00:00")
+    client.post("/webhooks/form", content=json.dumps(first))
+    resp = client.post("/webhooks/form", content=json.dumps(retry))
+    assert resp.json()["status"] == "duplicate"
+
+    assert len(client.get("/leads").json()) == 1
+    assert len(client.outbox.read_text().strip().splitlines()) == 1
+
+
+def test_lead_without_email_is_saved(client):
+    payload = _payload()
+    del payload["fields"]["email"]
+    resp = client.post("/webhooks/form", content=json.dumps(payload))
+    assert resp.status_code == 200
+    assert len(client.get("/leads").json()) == 1
+    assert len(client.outbox.read_text().strip().splitlines()) == 1
