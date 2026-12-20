@@ -49,7 +49,10 @@ _EMERGENCY_PATTERNS = [
     r"\b(pipe|line)s?\b[^.!?]{0,30}\b(burst|busted|broke|split)\b",
     r"\bburst\b[^.!?]{0,20}\bpipes?\b",
     r"\bwater\b[^.!?]{0,40}\b(coming|pouring|gushing|spraying)\b[^.!?]{0,30}\b(ceiling|wall|light|everywhere)\b",
+    r"\bwater\b[^.!?]{0,30}\b(pouring|gushing|spraying)\b",  # not "pouring rain"
     r"\b(flooded|flooding)\b",
+    r"\bsump pump\b[^.!?]{0,40}\b(not|isn'?t|won'?t|stopped|failed)\b[^.!?]*\b(rain|raining|storm)\b",
+    r"\bmain (sewer )?line\b[^.!?]{0,20}\b(back(ing|ed)? up|clogged)\b",
     r"\bsewage\b[^.!?]{0,40}\b(back(ing|ed)? up|coming up)\b",
     r"\bback(ing|ed)? up\b[^.!?]{0,40}\bsewage\b",
     r"\b(smell(s|ing)? (of |like )?gas|gas (smell|leak))\b",

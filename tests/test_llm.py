@@ -71,6 +71,9 @@ def test_long_message_from_sample_leads_is_emergency():
         "Our basement floor drain backed up and it smells like sewage. Sewage is backing up into the tub.",
         "Se reventó una tubería en el garaje y hay agua por todas partes.",
         "The laundry room is flooded.",
+        "Water is pouring out from under the dishwasher and won't stop.",
+        "Sump pump not turning on and it's raining hard.",
+        "Main line is backed up, every drain in the house is gurgling.",
     ],
 )
 def test_safety_net_catches_emergencies(message):
@@ -87,6 +90,8 @@ def test_safety_net_catches_emergencies(message):
         "We live in a flood zone, want a quote for a backflow valve.",
         "We had a burst pipe last year. Want a quote to repipe the house.",
         "Small leak under the bathroom sink.",
+        "Want to replace our sump pump, it's 15 years old but still works.",
+        "Kitchen sink is clogged.",
     ],
 )
 def test_safety_net_ignores_non_emergencies(message):
